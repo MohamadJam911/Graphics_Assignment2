@@ -1,0 +1,206 @@
+Assignment 2 - Ray Tracing - Changes Summary
+============================================
+
+GitHub: https://github.com/MohamadJam911/Graphics_Assignment2
+
+The repository has two folders:
+  part1/  - the C++ ray tracer (built on the BasicOpenGL engine)
+  part2/  - the WebGL fragment shader ray tracer
+
+
+PART 1 - C++ RAY TRACER
+=======================
+
+How to run
+----------
+  cd part1
+  make                              (mingw32-make on Windows / MSYS2)
+  bin/main scenes/scene1.txt
+
+  - The scene path is the variable scenePath at the top of src/main.cpp.
+    It can also be given on the command line (no need to rebuild).
+  - The result is saved as output/<scene name>.png, 1000x1000 pixels
+    (WIDTH / HEIGHT in main.cpp).
+  - On Windows we used build_and_run.bat [scene] - it builds and runs in
+    one step. It maps the folder to a drive letter first, because make
+    could not read our folder path (it has Hebrew characters).
+
+ADDED
+-----
+src/Ray.h
+  - Ray (struct)      - origin + t * direction. at(t) returns the point on the ray.
+  - HitInfo (struct)  - result of an intersection: t, hit point, normal, object.
+
+src/SceneObjects.h / src/SceneObjects.cpp
+  - Object (base class) - material (normal / reflective / transparent), color
+                          (used as Ka and Kd), shininess (n).
+                          Virtual intersect() and normalAt().
+  - Sphere              - intersect(): the quadratic equation from the lecture,
+                          a t^2 + 2b t + c = 0 with a = |V|^2. Returns the nearest
+                          t > EPSILON (the far one if the ray starts inside).
+  - Plane               - the constructor normalizes (a, b, c) and scales d.
+                          intersect(): t = (V0 - P0).n / (v.n) from the lecture,
+                          with V0 = -d * n a point on the plane.
+
+src/Lights.h / src/Lights.cpp
+  - Light (base class)  - intensity. Virtual directionFrom() (L in Phong),
+                          distanceFrom() (for shadow rays) and reaches()
+                          (spotlight cone test).
+  - DirectionalLight    - same direction everywhere, infinite distance.
+  - SpotLight           - position + direction + cos(cutoff). reaches() checks
+                          that the angle to the point is inside the cone.
+
+src/Scene.h / src/Scene.cpp
+  - Scene (class) - camera, ambient light, objects and lights.
+  - load()        - reads the scene file. All lines are collected first and
+                    matched at the end by order: k-th "c" line -> k-th object,
+                    k-th "i" line -> k-th light, "p" lines -> spotlights only.
+                    So the file works whatever order the lines come in.
+  - print()       - prints a summary of the scene (for debugging).
+
+src/RayTracer.h / src/RayTracer.cpp
+  - primaryRay()      - ray through a pixel center. Phase 2 camera from the
+                        lecture: right = forward x up, up is re-orthogonalized,
+                        screen center = eye + distance * forward.
+                        FIXED_CAMERA in main.cpp switches to the phase 1 camera
+                        (screen [-1,1]x[-1,1] on z = 0).
+  - closestHit()      - checks all objects, keeps the smallest positive t.
+  - phongColor()      - I = Ka*Ia + sum( Kd(N.L) + Ks(V.R)^n ) * Si * Ii,
+                        Ks = 0.7, checkerboard on planes.
+  - inShadow()        - shadow ray to the light (Si = 0 if blocked). For a
+                        spotlight only hits closer than the light count.
+  - traceRay()        - recursive: mirror -> reflected ray, glass ->
+                        refractThrough(), other -> phongColor(). Black background.
+                        Returns black after MAX_DEPTH = 5 levels.
+  - refractThrough()  - Snell's law (n = 1.5): refract into the sphere, find the
+                        exit point (the far intersection), refract out.
+                        Total internal reflection -> reflect instead.
+  - reflectDir(), refractDir() - the lecture formulas R = 2(N.L)N - L and
+                        T = (eta cos_i - cos_r)N - eta L.
+  - render()          - loops over all pixels (k x k rays per pixel, k = 1 by
+                        default, used by the FFT bonus) and returns RGB bytes.
+
+scenes/
+  - The 9 scene files and result images from the assignment, plus checker.txt
+    for the bonus.
+
+build_and_run.bat, build_fft.bat
+  - Windows helper scripts (see "How to run" above and the bonus below).
+
+MODIFIED
+--------
+src/main.cpp
+  - Replaced the engine demo (window + textured quad) with the ray tracer:
+    load the scene, render, save the PNG and print the run time.
+    Why: the TA said saving PNG files is enough, so no window is opened.
+
+  No other engine file was changed (Texture, Shader, Camera, Makefile...).
+
+Decisions we made (checked against the supplied result images)
+--------------------------------------------------------------
+  - The normal is flipped to the side the ray sees. In scene1 the camera sees
+    the back side of the plane; without the flip the plane is almost black.
+  - Checkerboard: the given function returns 0.5 * color, so in dark squares
+    the whole color "c" is halved (ambient and diffuse), not only diffuse.
+    Only this version matches the supplied images.
+  - Mirror and glass objects ignore their own material and use only the color
+    of the reflected / refracted ray (as written in the assignment).
+  - Transparent spheres also cast shadows (slightly closer to scene6).
+  - Recursion level: the camera ray is level 1, after 5 levels -> black. The
+    level grows only when the ray leaves a transparent sphere.
+  - Spotlight: full intensity inside the cone and nothing outside, as in the
+    assignment (no falloff like in the lecture model).
+  - Sphere intersection uses doubles and does not assume |V| = 1. In scene21
+    the camera is 100 units away and the float error made spheres shadow
+    themselves (black dots on the middle sphere).
+  - Colors are converted to 0-255 by truncation, like the supplied images.
+
+Results
+-------
+  All 9 scenes look the same as the supplied images (97-99.7% of the pixels
+  are very close; the rest are single pixels on edges, because we shoot the
+  ray through the pixel center as written in the assignment).
+
+
+BONUS - CHECKERBOARD FFT (Sampling and Reconstruction)
+======================================================
+
+How to run (needs FFTW: pacman -S mingw-w64-ucrt-x86_64-fftw)
+----------
+  cd part1
+  build_fft.bat [scene] [image size] [square size] [threshold]
+  defaults: scenes/checker.txt 256 0.006 0.10
+  Results: output/fft/ (images, spectra, report.txt)
+
+ADDED
+-----
+bonus/fft_bonus.cpp   (separate program, the main Makefile is not changed)
+scenes/checker.txt    (checkerboard plane facing the camera, no spheres)
+Scene::checkerScale   (square size, 0.5 by default so part 1 is unchanged)
+RayTracer samplesPerAxis (k x k rays per pixel, 1 by default)
+
+What it does
+------------
+  1. Ray traces the checkerboard at 16x the resolution ("hires rendering" from
+     the lecture) and computes its 2D DFT with fftw_plan_dft_r2c_2d +
+     fftw_execute.
+     Why hires: frequencies above the sampling rate fold back (aliasing), so
+     they can't be measured from the low resolution image itself.
+  2. Finds the highest frequency with at least 10% of the strongest peak
+     (in cycles per pixel, per axis).
+  3. Nyquist: we need more than 2 * fMax samples per pixel per axis
+     -> k = floor(2 * fMax) + 1, i.e. k x k rays per pixel.
+  4. Ray traces the N x N image with 1 ray per pixel and with k x k rays per
+     pixel (averaged, like the anti-aliasing slide in the lecture).
+  5. Computes the DFT of both.
+  6. Compares both to the reference (the hires image averaged per pixel):
+     image RMSE and spectrum difference, plus a table for k = 1, 2, 3, ...
+
+Results (square size 0.006, 256x256)
+-------
+  fMax = 5.13 cycles/pixel -> k = 11 (121 rays per pixel)
+   1x1  rays: RMSE 35.3 gray levels, spectrum difference 174%  (strong moire)
+   2x2  rays: RMSE  9.3,  41%
+   3x3  rays: RMSE  3.3,  13%
+  11x11 rays: RMSE  1.4,   5%  (almost the same as the reference)
+
+  Note: a checkerboard has sharp edges, so it has harmonics at 3, 5, 7...
+  times the base frequency. With a 25% threshold only the base frequency
+  counts (k = 2) and some aliasing is left - aliasing is traded for blur
+  only when the harmonics are sampled too.
+
+  Other square sizes: 0.05 -> k = 2, 0.02 -> k = 4.
+
+
+PART 2 - FRAGMENT SHADER RAY TRACER
+===================================
+
+How to run
+----------
+  cd part2
+  python -m http.server 8080
+  open http://127.0.0.1:8080/
+
+MODIFIED
+--------
+shaders/raytracer.frag   (the only file changed in part 2)
+  - scaleUV()          - uv [0,1] -> y in [-1,1], x multiplied by width/height.
+  - intersectSphere()  - same quadratic as part 1.
+  - intersectPlane()   - lecture formula with V0 = uPlane.point.
+  - intersectScene()   - nearest hit of all spheres and the plane. Returns the
+                         given HitInfo struct (t < 0 means background).
+                         Spheres and the plane are checked separately (no
+                         inheritance in GLSL).
+  - calcColor()        - Phong like part 1. Shininess comes from the light
+                         (that is where main.js defines it).
+  - main()             - removed the test color.
+  - AMBIENT constant   - main.js does not send an ambient light, so it is a
+                         constant in the shader (0.1).
+
+Bonus (ENABLE_BONUS = true at the top of the file; false = basic Phong only)
+  - inShadow()         - shadow rays to every light, like part 1.
+  - traceRay()         - GLSL has no recursion, so the recursion is a loop:
+                         every iteration follows the ray one bounce further
+                         (mirror -> reflected ray, glass -> refracted ray,
+                         other -> Phong color). Same depth rules as part 1.
+  - reflectDir(), refractDir() - same lecture formulas as part 1.

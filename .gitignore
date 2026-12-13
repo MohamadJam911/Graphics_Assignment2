@@ -1,0 +1,16 @@
+part1/bin/*
+!part1/bin/.keep
+*.o
+*.exe
+.vscode/
+part1/build_log.txt
+part1/InstallationLog.txt
+
+# local helper files (not part of the submission)
+publish_to_github.bat
+publish_log.txt
+*.zip
+
+# not part of the submission
+.github/
+Assignment2.pdf

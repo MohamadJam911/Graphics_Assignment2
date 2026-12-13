@@ -1,0 +1,20 @@
+Scene scenes/checker.txt, image 256x256, square size 0.006
+Highest significant frequency: 5.129 cycles/pixel (threshold 10% of the peak)
+One ray per pixel can represent up to 0.5 cycles/pixel -> too few samples, aliasing expected
+Nyquist: need more than 2 x 5.129 = 10.258 samples per pixel per axis -> k = 11 (121 rays per pixel)
+
+Comparison with the reference (high resolution image averaged per pixel):
+  1 ray per pixel:   image RMSE  35.31 gray levels, spectrum difference  173.7%
+  11x11 rays per pixel: image RMSE   1.36 gray levels, spectrum difference    5.1%
+High resolution spectrum: 78.6% of the energy is above 0.5 cycles/pixel (lost or aliased with 1 ray per pixel)
+
+Rays per pixel vs. error (image RMSE in gray levels, spectrum difference):
+   1x1    35.31    173.7%
+   2x2     9.27     40.9%
+   3x3     3.32     13.0%
+   4x4     3.48     15.2%
+   6x6     1.70      6.4%
+   8x8     1.80      6.6%
+  11x11    1.36      5.1%   <- Nyquist
+
+Saved images, spectra and this report in output/fft/
